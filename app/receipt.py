@@ -13,7 +13,10 @@ MAX_ITEMS = 50
 NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+|\d+")
 MAX_DIGITS = 9  # 이보다 긴 숫자는 금액이 아니다 (int 변환 한도 4,300자리 보호)
 TOTAL_WORDS = ("합계", "총액", "총금액", "결제금액", "받을금액", "청구금액")
-SKIP_WORDS = ("부가세", "과세", "면세", "공급가", "카드", "승인", "거스름", "현금", "포인트", "잔액")
+SKIP_WORDS = ("부가세", "과세", "면세", "공급가", "카드", "승인", "거스름", "현금", "포인트", "잔액",
+              "소계", "받은금액", "받은돈", "할인", "tel", "전화", "번호", "테이블", "사업자", "주문", "거래")
+MIN_RULE_PRICE = 100  # 규칙 파서에서 100원 미만은 수량·번호로 본다
+TIMES = re.compile(r"^(?P<head>.*?)\s*(?P<unit>\d{1,3}(?:,\d{3})+|\d{1,9})\s*[x×X*]\s*(?P<qty>\d{1,3})\s*$")
 
 
 @dataclass(frozen=True)
@@ -105,6 +108,10 @@ def parse_with_rules(source: str) -> ParseResult:
     """LLM 없이 '품목명 ... 금액' 형태의 줄을 읽는다."""
     result = ParseResult()
     for line in source.splitlines():
+        times = TIMES.match(line.strip())
+        if times:  # "콜라 1,000 x 2" → 콜라 2,000
+            amount = int(times["unit"].replace(",", "")) * int(times["qty"])
+            line = f"{times['head']} {amount}"
         tokens = line.split()
         while tokens and tokens[-1] == "원":
             tokens.pop()
@@ -118,8 +125,8 @@ def parse_with_rules(source: str) -> ParseResult:
         if any(word in _squash(name) for word in TOTAL_WORDS):
             result.stated_total = price
             continue
-        if any(word in name for word in SKIP_WORDS):
+        if any(word in _squash(name) for word in SKIP_WORDS):
             continue
-        if 0 < price <= MAX_PRICE and len(result.items) < MAX_ITEMS:
+        if MIN_RULE_PRICE <= price <= MAX_PRICE and len(result.items) < MAX_ITEMS:
             result.items.append(ParsedItem(name, price))
     return result
