@@ -37,8 +37,11 @@ def create_room(web, members="민수, 지영, 현우", name="금요일 저녁"):
 
 
 def save_bill(web, code, payer, items, title="저녁"):
+    """eaters가 []이면 화면의 기본값처럼 전원을 체크해서 보낸다."""
+    everyone = web.get(f"/api/rooms/{code}/summary").json()["room"]["members"]
     data = {"payer": payer, "title": title, "count": str(len(items))}
     for i, (name, price, eaters) in enumerate(items):
+        eaters = eaters or (everyone if name else [])
         data[f"name_{i}"] = name
         data[f"price_{i}"] = str(price)
         data[f"eat_{i}"] = eaters

@@ -26,9 +26,9 @@ def split_bill(items: list[Item], members: list[str], payer: str) -> dict[str, i
 
     exact: dict[str, Fraction] = {m: Fraction(0) for m in members}
     for item in items:
-        if not isinstance(item.price, int) or item.price <= 0:
+        if isinstance(item.price, bool) or not isinstance(item.price, int) or item.price <= 0:
             raise ValueError(f"bad price for {item.name}: {item.price}")
-        eaters = item.consumers or members
+        eaters = list(dict.fromkeys(item.consumers)) or members
         for person in eaters:
             if person not in exact:
                 raise ValueError(f"unknown consumer: {person}")
