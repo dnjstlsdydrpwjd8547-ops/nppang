@@ -163,3 +163,23 @@ def test_rule_parser_reads_unit_price_times_quantity():
 def test_rule_parser_ignores_tiny_amounts():
     # 100원 미만은 수량·번호일 가능성이 높다
     assert parse_with_rules("떡볶이 2\n").items == []
+
+
+@pytest.mark.parametrize("item, reason", [
+    ({"name": "1", "price": 2026}, "not_in_receipt"),        # 한 글자 이름 + 날짜 숫자
+    ({"name": "모둠튀김", "price": 14000}, "bad_price"),      # 다른 줄의 금액
+    ({"name": "아메리카노", "price": 2}, "bad_price"),        # 수량을 금액으로
+    ({"name": "모둠튀김아메리카노", "price": 6000}, "not_in_receipt"),  # 줄을 넘나드는 이름
+    ({"name": "합계", "price": 29000}, "not_an_item"),       # 합계 줄을 품목으로
+    ({"name": "카드승인", "price": 29000}, "not_an_item"),
+])
+def test_llm_item_name_and_price_must_be_on_the_same_line(item, reason):
+    # C4 / S6: 이름과 금액이 영수증의 같은 줄에 있어야 하고, 합계·결제 줄은 품목이 아니다
+    result = validate_llm_items({"items": [item]}, RECEIPT)
+    assert result.items == []
+    assert result.discarded[0][1] == reason
+
+
+def test_discarded_names_are_truncated():
+    result = validate_llm_items({"items": [{"name": "가" * 500, "price": 1}]}, RECEIPT)
+    assert len(result.discarded[0][0]) <= 40
