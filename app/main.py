@@ -145,7 +145,7 @@ def create_app(db_path=None, llm: LLMClient | None = None, version: str | None =
         members = room["members"]
         payer = str(form.get("payer", ""))
         title = str(form.get("title", "")).strip()[:MAX_TITLE] or "결제"
-        source = "llm" if form.get("source") == "llm" else "manual"
+        source = str(form.get("source")) if form.get("source") in ("llm", "rules") else "manual"
         try:
             if payer not in members:
                 raise BadInput("결제자를 골라 주세요.")

@@ -1,0 +1,100 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/nbbang
+  CONTAINER: nbbang
+  HOST_PORT: "8000"
+
+jobs:
+  test:                       # 1. 관문: 실패하면 build·deploy는 실행되지 않는다
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      # 테스트는 실제 LLM을 부르지 않으므로 API 키를 주지 않는다.
+      - run: python -m pytest -q
+
+  build:                      # 2. 이미지 → Docker Hub (main에 push될 때만)
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          build-args: GIT_SHA=${{ github.sha }}
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+
+  deploy:                     # 3. self-hosted runner: 교체 → /health 확인 → 실패 시 되돌리기
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: self-hosted
+    env:
+      # 키는 이 단계에서만 쓰고, docker run에는 값이 아니라 변수 이름만 넘긴다.
+      FACTCHAT_API_KEY: ${{ secrets.FACTCHAT_API_KEY }}
+      FACTCHAT_BASE_URL: ${{ vars.FACTCHAT_BASE_URL }}
+      FACTCHAT_MODEL: ${{ vars.FACTCHAT_MODEL }}
+    steps:
+      - name: Pull new image
+        run: docker pull "$IMAGE:$GITHUB_SHA"
+
+      - name: Replace container (data stays on the nbbang-data volume)
+        run: |
+          PREV=$(docker inspect --format '{{.Config.Image}}' "$CONTAINER" 2>/dev/null || true)
+          echo "PREV_IMAGE=$PREV" >> "$GITHUB_ENV"
+          echo "previous image: ${PREV:-none}"
+          docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+          docker run -d --name "$CONTAINER" --restart unless-stopped \
+            -p "$HOST_PORT:8000" \
+            -v nbbang-data:/app/data \
+            -e FACTCHAT_API_KEY -e FACTCHAT_BASE_URL -e FACTCHAT_MODEL \
+            "$IMAGE:$GITHUB_SHA"
+
+      - name: Wait for /health (status ok and version == this commit)
+        run: |
+          for i in $(seq 1 30); do
+            BODY=$(curl -fsS "http://127.0.0.1:$HOST_PORT/health" || true)
+            echo "try $i: $BODY"
+            if echo "$BODY" | grep -q '"status":"ok"' && echo "$BODY" | grep -q "\"version\":\"$GITHUB_SHA\""; then
+              echo "deployed $GITHUB_SHA"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "health check failed"
+          exit 1
+
+      - name: Roll back to the previous image
+        if: failure()
+        run: |
+          docker logs --tail 50 "$CONTAINER" || true
+          docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+          if [ -n "$PREV_IMAGE" ]; then
+            docker run -d --name "$CONTAINER" --restart unless-stopped \
+              -p "$HOST_PORT:8000" \
+              -v nbbang-data:/app/data \
+              -e FACTCHAT_API_KEY -e FACTCHAT_BASE_URL -e FACTCHAT_MODEL \
+              "$PREV_IMAGE"
+            echo "rolled back to $PREV_IMAGE"
+          else
+            echo "no previous image to roll back to"
+          fi

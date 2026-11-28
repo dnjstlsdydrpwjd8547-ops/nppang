@@ -1,0 +1,9 @@
+# 로컬 실행용: docker compose up --build  (키는 .env 파일에서 읽는다)
+services:
+  web:
+    build: .
+    ports: ["8000:8000"]
+    env_file: [.env]
+    volumes: ["nbbang-data:/app/data"]
+volumes:
+  nbbang-data:
