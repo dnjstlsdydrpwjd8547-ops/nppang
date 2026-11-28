@@ -1,0 +1,123 @@
+import pytest
+
+from app.receipt import ParsedItem, parse_with_rules, validate_llm_items
+
+RECEIPT = """\
+[청년다방 경희대점]
+2026-11-27 19:42
+떡볶이 (중)          14,000
+모둠튀김              6,000
+아메리카노  2  4,500  9,000
+----------------------------
+합계                 29,000
+부가세                2,636
+카드승인         29,000
+"""
+
+
+# ---------- LLM 응답 검증 ----------
+
+def test_valid_llm_items_are_kept():
+    data = {
+        "items": [
+            {"name": "떡볶이 (중)", "price": 14000},
+            {"name": "모둠튀김", "price": 6000},
+            {"name": "아메리카노", "price": 9000},
+        ],
+        "total": 29000,
+    }
+    result = validate_llm_items(data, RECEIPT)
+    assert result.items == [
+        ParsedItem("떡볶이 (중)", 14000),
+        ParsedItem("모둠튀김", 6000),
+        ParsedItem("아메리카노", 9000),
+    ]
+    assert result.discarded == []
+    assert result.stated_total == 29000
+    assert result.mismatch == 0
+
+
+def test_item_name_not_in_receipt_is_discarded():
+    # R6: LLM이 지어낸 품목
+    data = {"items": [{"name": "치즈볼", "price": 6000}, {"name": "모둠튀김", "price": 6000}]}
+    result = validate_llm_items(data, RECEIPT)
+    assert [i.name for i in result.items] == ["모둠튀김"]
+    assert result.discarded == [("치즈볼", "not_in_receipt")]
+
+
+def test_name_match_ignores_spaces():
+    data = {"items": [{"name": "떡볶이(중)", "price": 14000}]}
+    assert validate_llm_items(data, RECEIPT).items == [ParsedItem("떡볶이(중)", 14000)]
+
+
+@pytest.mark.parametrize("price", [14500, 0, -6000, "abc", None, 6000.5, True])
+def test_price_not_in_receipt_or_not_positive_integer_is_discarded(price):
+    # R7
+    data = {"items": [{"name": "모둠튀김", "price": price}]}
+    result = validate_llm_items(data, RECEIPT)
+    assert result.items == []
+    assert result.discarded == [("모둠튀김", "bad_price")]
+
+
+def test_price_given_as_string_with_commas_is_accepted():
+    data = {"items": [{"name": "떡볶이", "price": "14,000"}]}
+    assert validate_llm_items(data, RECEIPT).items == [ParsedItem("떡볶이", 14000)]
+
+
+def test_mismatch_with_receipt_total_is_reported_not_hidden():
+    # R8: 아메리카노가 빠지면 9,000원 모자란다는 것을 보여줘야 한다
+    data = {
+        "items": [{"name": "떡볶이", "price": 14000}, {"name": "모둠튀김", "price": 6000}],
+        "total": 29000,
+    }
+    result = validate_llm_items(data, RECEIPT)
+    assert result.mismatch == -9000
+
+
+def test_total_not_in_receipt_is_ignored():
+    data = {"items": [{"name": "떡볶이", "price": 14000}], "total": 99999}
+    result = validate_llm_items(data, RECEIPT)
+    assert result.stated_total is None
+    assert result.mismatch == 0
+
+
+@pytest.mark.parametrize("data", [None, [], "text", {"items": "x"}, {"no_items": []}])
+def test_wrong_shape_raises(data):
+    with pytest.raises(ValueError):
+        validate_llm_items(data, RECEIPT)
+
+
+def test_malformed_item_entries_are_discarded_not_crashing():
+    data = {"items": ["떡볶이", {"price": 6000}, {"name": "", "price": 6000}]}
+    result = validate_llm_items(data, RECEIPT)
+    assert result.items == []
+    assert len(result.discarded) == 3
+
+
+# ---------- 규칙 기반 대체 파서 ----------
+
+def test_rule_parser_reads_item_lines_and_total():
+    result = parse_with_rules(RECEIPT)
+    assert result.items == [
+        ParsedItem("떡볶이 (중)", 14000),
+        ParsedItem("모둠튀김", 6000),
+        ParsedItem("아메리카노", 9000),  # 수량·단가가 있으면 마지막 숫자(금액)를 쓴다
+    ]
+    assert result.stated_total == 29000
+    assert result.mismatch == 0
+
+
+def test_rule_parser_skips_tax_card_and_date_lines():
+    names = [i.name for i in parse_with_rules(RECEIPT).items]
+    assert not any(k in n for n in names for k in ("부가세", "카드", "합계", "2026"))
+
+
+def test_rule_parser_handles_won_suffix():
+    result = parse_with_rules("김밥 3500원\n라면 4,000 원\n")
+    assert result.items == [ParsedItem("김밥", 3500), ParsedItem("라면", 4000)]
+
+
+def test_rule_parser_on_text_without_items_returns_nothing():
+    result = parse_with_rules("오늘 즐거웠어요!\n")
+    assert result.items == []
+    assert result.stated_total is None
