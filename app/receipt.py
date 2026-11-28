@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 MAX_PRICE = 10_000_000
 MAX_ITEMS = 50
 NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+|\d+")
+MAX_DIGITS = 9  # 이보다 긴 숫자는 금액이 아니다 (int 변환 한도 4,300자리 보호)
 TOTAL_WORDS = ("합계", "총액", "총금액", "결제금액", "받을금액", "청구금액")
 SKIP_WORDS = ("부가세", "과세", "면세", "공급가", "카드", "승인", "거스름", "현금", "포인트", "잔액")
 
@@ -40,7 +41,8 @@ def _squash(text: str) -> str:
 
 
 def _numbers_in(text: str) -> set[int]:
-    return {int(m.replace(",", "")) for m in NUMBER.findall(text)}
+    digits = (m.replace(",", "") for m in NUMBER.findall(text))
+    return {int(d) for d in digits if len(d) <= MAX_DIGITS}
 
 
 def _to_price(value) -> int | None:
@@ -52,7 +54,9 @@ def _to_price(value) -> int | None:
         return int(value) if value.is_integer() else None
     if isinstance(value, str):
         cleaned = value.strip().replace(",", "").removesuffix("원").strip()
-        return int(cleaned) if cleaned.isdigit() else None
+        if not cleaned.isdecimal() or len(cleaned) > MAX_DIGITS:
+            return None
+        return int(cleaned)
     return None
 
 
@@ -93,7 +97,8 @@ def validate_llm_items(data, source: str) -> ParseResult:
 
 
 def _is_number_token(token: str) -> bool:
-    return bool(re.fullmatch(r"\d{1,3}(?:,\d{3})+|\d+", token.removesuffix("원")))
+    token = token.removesuffix("원")
+    return bool(re.fullmatch(r"\d{1,3}(?:,\d{3})+|\d+", token)) and len(token.replace(",", "")) <= MAX_DIGITS
 
 
 def parse_with_rules(source: str) -> ParseResult:
