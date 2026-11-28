@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 
 MAX_PRICE = 10_000_000
 MAX_ITEMS = 50
+MAX_NAME = 40
+MIN_LLM_PRICE = 10
 NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+|\d+")
 MAX_DIGITS = 9  # 이보다 긴 숫자는 금액이 아니다 (int 변환 한도 4,300자리 보호)
 TOTAL_WORDS = ("합계", "총액", "총금액", "결제금액", "받을금액", "청구금액")
@@ -68,24 +70,29 @@ def validate_llm_items(data, source: str) -> ParseResult:
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
         raise ValueError("reply must be an object with an 'items' list")
 
-    squashed_source = _squash(source)
-    numbers = _numbers_in(source)
+    lines = [(_squash(line), _numbers_in(line)) for line in source.splitlines()]
     result = ParseResult()
 
     for raw in data["items"]:
         if not isinstance(raw, dict):
-            result.discarded.append((str(raw)[:40], "malformed"))
+            result.discarded.append((str(raw)[:MAX_NAME], "malformed"))
             continue
         name = raw.get("name")
         if not isinstance(name, str) or not name.strip():
             result.discarded.append(("", "malformed"))
             continue
         name = name.strip()
-        if _squash(name) not in squashed_source:
-            result.discarded.append((name, "not_in_receipt"))
+        key = _squash(name)
+        if any(word in key for word in TOTAL_WORDS + SKIP_WORDS):
+            result.discarded.append((name[:MAX_NAME], "not_an_item"))
+            continue
+        same_name = [nums for text, nums in lines if key in text]
+        if len(key) < 2 or len(name) > MAX_NAME or not same_name:
+            result.discarded.append((name[:MAX_NAME], "not_in_receipt"))
             continue
         price = _to_price(raw.get("price"))
-        if price is None or price <= 0 or price > MAX_PRICE or price not in numbers:
+        # 금액은 그 이름이 적힌 줄에 있어야 한다 (다른 줄의 금액·날짜·수량 차단)
+        if price is None or not MIN_LLM_PRICE <= price <= MAX_PRICE or not any(price in nums for nums in same_name):
             result.discarded.append((name, "bad_price"))
             continue
         if len(result.items) >= MAX_ITEMS:
@@ -93,6 +100,7 @@ def validate_llm_items(data, source: str) -> ParseResult:
             continue
         result.items.append(ParsedItem(name, price))
 
+    numbers = _numbers_in(source)
     total = _to_price(data.get("total"))
     if total is not None and total > 0 and total in numbers:
         result.stated_total = total

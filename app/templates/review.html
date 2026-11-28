@@ -35,7 +35,7 @@
   {% if outcome and outcome.discarded %}
     <h2 style="margin-top:22px">버린 품목 {{ outcome.discarded|length }}개</h2>
     <p class="muted">LLM이 돌려줬지만 영수증 원문에서 확인되지 않아 버렸습니다.</p>
-    <ul class="muted">{% for name, reason in outcome.discarded %}<li>{{ name or "(이름 없음)" }} — {{ {"not_in_receipt": "영수증에 없는 이름", "bad_price": "영수증에 없는 금액", "malformed": "형식 오류", "too_many": "품목 수 초과"}[reason] }}</li>{% endfor %}</ul>
+    <ul class="muted">{% for name, reason in outcome.discarded %}<li>{{ name or "(이름 없음)" }} — {{ {"not_in_receipt": "영수증에 없는 이름", "bad_price": "영수증에 없는 금액", "malformed": "형식 오류", "too_many": "품목 수 초과", "not_an_item": "합계·결제 줄"}[reason] }}</li>{% endfor %}</ul>
   {% endif %}
 </form>
 {% endblock %}
