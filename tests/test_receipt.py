@@ -138,3 +138,28 @@ def test_odd_unicode_price_discards_only_that_item():
     result = validate_llm_items(data, RECEIPT)
     assert result.items == [ParsedItem("떡볶이", 14000)]
     assert result.discarded == [("모둠튀김", "bad_price")]
+
+
+@pytest.mark.parametrize("line", [
+    "소계 7,000", "받은금액 10,000", "할인 1,000", "TEL 02 555 1234",
+    "테이블 3", "주문번호 0042", "사업자번호 123 45 67890",
+])
+def test_rule_parser_skips_non_item_lines(line):
+    # C3: 머리말·꼬리말 줄이 품목이 되면 안 된다
+    assert parse_with_rules(f"김밥 3,000\n{line}\n").items == [ParsedItem("김밥", 3000)]
+
+
+def test_rule_parser_does_not_double_count_subtotal():
+    result = parse_with_rules("김밥 3,000\n라면 4,000\n소계 7,000\n합계 7,000\n")
+    assert sum(i.price for i in result.items) == 7000
+    assert result.mismatch == 0
+
+
+def test_rule_parser_reads_unit_price_times_quantity():
+    assert parse_with_rules("콜라 1,000 x 2\n").items == [ParsedItem("콜라", 2000)]
+    assert parse_with_rules("사이다 1,500×3\n").items == [ParsedItem("사이다", 4500)]
+
+
+def test_rule_parser_ignores_tiny_amounts():
+    # 100원 미만은 수량·번호일 가능성이 높다
+    assert parse_with_rules("떡볶이 2\n").items == []
