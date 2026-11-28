@@ -50,7 +50,7 @@ jobs:
   deploy:                     # 3. self-hosted runner: 교체 → /health 확인 → 실패 시 마지막 정상 이미지로
     needs: build
     if: github.event_name == 'push'
-    runs-on: [self-hosted, linux]
+    runs-on: self-hosted        # Windows(Git Bash) 또는 Linux runner 모두 동작
     concurrency:                # 빠르게 두 번 push해도 배포가 겹치거나 순서가 뒤바뀌지 않게 한다
       group: production-deploy
       cancel-in-progress: false

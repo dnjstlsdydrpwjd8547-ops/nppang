@@ -93,7 +93,7 @@ PR에서는 test만 돌고, `main`에 merge되면 이미지를 Docker Hub에 올
 
 ### 운영 시 주의
 
-- runner는 Linux(`[self-hosted, linux]` 라벨)여야 하고 bash, curl, docker 권한이 필요합니다.
+- runner는 Windows 또는 Linux 모두 됩니다. 단계는 `bash`로 돌기 때문에 Windows에서는 Git for Windows(Git Bash)가 PATH에 있어야 하고, Docker Desktop이 Linux 컨테이너 모드로 켜져 있어야 합니다.
 - 공개 저장소라면 *Settings → Actions → General → Fork pull request workflows*에서
   "Require approval for all outside collaborators"를 켜 두세요. 포크 PR이 워크플로를 고쳐 self-hosted runner에서
   `docker inspect`로 키를 읽는 것을 막기 위해서입니다.
