@@ -59,3 +59,14 @@ def test_payer_who_ate_nothing_still_covers_only_the_remainder():
 def test_invalid_input_is_rejected(items, payer):
     with pytest.raises(ValueError):
         split_bill(items, MEMBERS, payer=payer)
+
+
+def test_duplicate_consumers_are_counted_once():
+    # C2: ["지영", "지영"]이면 지영 혼자 낸다
+    shares = split_bill([Item("치킨", 10_000, consumers=["지영", "지영"])], MEMBERS, payer="민수")
+    assert shares == {"민수": 0, "지영": 10_000, "현우": 0}
+
+
+def test_bool_price_is_rejected():
+    with pytest.raises(ValueError):
+        split_bill([Item("x", True)], MEMBERS, payer="민수")
