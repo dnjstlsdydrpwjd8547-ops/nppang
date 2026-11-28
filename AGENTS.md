@@ -5,7 +5,7 @@
 ## 서비스 한 줄 설명
 
 영수증 텍스트를 붙여넣으면 LLM이 품목과 금액을 뽑고, 누가 무엇을 먹었는지 고르면
-1원도 틀리지 않게 각자 몫을 계산해 최소 횟수의 송금 목록을 보여주는 정산 서비스.
+1원도 틀리지 않게 각자 몫을 계산해 송금 횟수를 줄인 목록(최대 n−1번)을 보여주는 정산 서비스.
 
 ## 개발 순서 (TDD)
 
@@ -31,7 +31,7 @@
 | 파일 | 역할 | 순수 로직 |
 |---|---|---|
 | `app/split.py` | 품목별 몫 계산, 10원 단위 처리 | O |
-| `app/settle.py` | 잔액 → 최소 송금 목록 | O |
+| `app/settle.py` | 잔액 → 송금 목록(최대 n−1번) | O |
 | `app/receipt.py` | LLM 응답 검증, 정규식 대체 파서 | O |
 | `app/codes.py` | 정산방 초대 코드 생성·정규화 | O |
 | `app/llm.py` | ChatKHU 호출, 재시도, 대체 동작 | 네트워크 주입 |
@@ -43,5 +43,5 @@
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest -q            # 오프라인에서도 통과해야 한다
-uvicorn app.main:app --reload
+uvicorn app.main:create_default_app --factory --reload
 ```

@@ -1,9 +1,13 @@
-# 로컬 실행용: docker compose up --build  (키는 .env 파일에서 읽는다)
+# 로컬 실행용: docker compose up --build  (키는 .env 파일에서 읽고, 없어도 동작한다)
+# 배포 서버에서는 CI가 같은 이름의 볼륨(nbbang-data)과 포트를 쓰므로 compose를 함께 띄우지 않는다.
 services:
   web:
     build: .
     ports: ["8000:8000"]
-    env_file: [.env]
+    env_file:
+      - path: .env
+        required: false
     volumes: ["nbbang-data:/app/data"]
 volumes:
   nbbang-data:
+    name: nbbang-data
