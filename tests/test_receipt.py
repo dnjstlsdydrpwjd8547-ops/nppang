@@ -121,3 +121,20 @@ def test_rule_parser_on_text_without_items_returns_nothing():
     result = parse_with_rules("오늘 즐거웠어요!\n")
     assert result.items == []
     assert result.stated_total is None
+
+
+# ---------- 리뷰에서 나온 결함 (docs/REVIEW.md) ----------
+
+def test_very_long_digit_run_does_not_crash():
+    # C1: 4,300자리가 넘는 숫자를 int로 바꾸면 ValueError → 500
+    text = "x " + "1" * 4400
+    assert parse_with_rules(text).items == []
+    assert validate_llm_items({"items": [{"name": "x", "price": 1}]}, text).items == []
+
+
+def test_odd_unicode_price_discards_only_that_item():
+    # C5: "²".isdigit()는 True지만 int("²")는 실패한다
+    data = {"items": [{"name": "모둠튀김", "price": "²"}, {"name": "떡볶이", "price": 14000}]}
+    result = validate_llm_items(data, RECEIPT)
+    assert result.items == [ParsedItem("떡볶이", 14000)]
+    assert result.discarded == [("모둠튀김", "bad_price")]
