@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+<form class="card" method="post" action="/r/{{ room.code }}/bills">
+  <h1>{{ title }} <span class="muted" style="font-size:15px">· {{ payer }} 결제</span></h1>
+  {% if outcome %}
+    {% if outcome.source == "llm" %}
+      <p><span class="pill">LLM으로 읽음</span> 영수증 원문과 대조해 통과한 품목만 보여줍니다.</p>
+    {% else %}
+      <p><span class="pill rules">규칙 기반 파서</span> LLM을 쓸 수 없거나 응답이 올바르지 않아 규칙으로 읽었습니다. 확인해 주세요.</p>
+    {% endif %}
+    {% if outcome.result.mismatch %}
+      <div class="warn">품목 합계가 영수증 합계({{ outcome.result.stated_total|won }})와 {{ outcome.result.mismatch|abs|won }} {{ "많습니다" if outcome.result.mismatch > 0 else "모자랍니다" }}. 빠진 품목이나 할인을 확인해 주세요.</div>
+    {% endif %}
+  {% else %}
+    <p class="muted">품목을 직접 입력하세요. 1/N이면 한 줄에 총액만 쓰면 됩니다.</p>
+  {% endif %}
+
+  <input type="hidden" name="payer" value="{{ payer }}">
+  <input type="hidden" name="title" value="{{ title }}">
+  <input type="hidden" name="source" value="{{ outcome.source if outcome else 'manual' }}">
+  <input type="hidden" name="count" value="{{ rows|length }}">
+  <table>
+    <tr><th>품목</th><th class="num" style="width:120px">금액</th><th>먹은 사람</th></tr>
+    {% for r in rows %}{% set i = loop.index0 %}
+    <tr>
+      <td><input type="text" name="name_{{ i }}" value="{{ r.name }}" maxlength="40"></td>
+      <td><input type="text" name="price_{{ i }}" value="{{ r.price }}" inputmode="numeric"></td>
+      <td class="eaters">{% for m in room.members %}<label><input type="checkbox" name="eat_{{ i }}" value="{{ m }}" checked> {{ m }}</label>{% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted">모두 체크된 품목은 전원이 나눕니다. 빈 줄은 무시합니다.</p>
+  <button type="submit">저장하고 정산 보기</button>
+
+  {% if outcome and outcome.discarded %}
+    <h2 style="margin-top:22px">버린 품목 {{ outcome.discarded|length }}개</h2>
+    <p class="muted">LLM이 돌려줬지만 영수증 원문에서 확인되지 않아 버렸습니다.</p>
+    <ul class="muted">{% for name, reason in outcome.discarded %}<li>{{ name or "(이름 없음)" }} — {{ {"not_in_receipt": "영수증에 없는 이름", "bad_price": "영수증에 없는 금액", "malformed": "형식 오류", "too_many": "품목 수 초과"}[reason] }}</li>{% endfor %}</ul>
+  {% endif %}
+</form>
+{% endblock %}

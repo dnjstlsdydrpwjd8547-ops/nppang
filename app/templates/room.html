@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ room.name }} · N빵 정산기{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>{{ room.name }}</h1>
+  <p class="muted">초대 코드 <span class="code">{{ room.code[:4] }}-{{ room.code[4:] }}</span> · 멤버 {{ room.members|join(", ") }}</p>
+</div>
+
+<div class="card">
+  <h2>누가 누구에게 보내면 끝</h2>
+  {% for t in s.transfers %}
+    <div class="transfer"><b>{{ t.sender }}</b> → <b>{{ t.receiver }}</b> &nbsp; {{ t.amount|won }}</div>
+  {% else %}
+    <p class="muted">보낼 돈이 없습니다.</p>
+  {% endfor %}
+  <table style="margin-top:14px">
+    <tr><th>멤버</th><th class="num">낸 돈</th><th class="num">자기 몫</th><th class="num">잔액</th></tr>
+    {% for m in room.members %}
+    <tr><td>{{ m }}</td><td class="num">{{ s.paid[m]|won }}</td><td class="num">{{ s.owed[m]|won }}</td>
+        <td class="num">{{ s.balances[m]|won }}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="muted">결제자가 아닌 사람의 몫은 10원 단위로 내리고, 끝전은 결제자가 부담합니다.</p>
+</div>
+
+<form class="card" method="post" action="/r/{{ room.code }}/parse">
+  <h2>결제 추가</h2>
+  <div class="grid">
+    <div><label for="payer">결제한 사람</label>
+      <select id="payer" name="payer">{% for m in room.members %}<option>{{ m }}</option>{% endfor %}</select></div>
+    <div><label for="title">제목</label><input type="text" id="title" name="title" placeholder="1차 떡볶이" maxlength="40"></div>
+  </div>
+  <label for="receipt">영수증 텍스트 (비워 두면 직접 입력)</label>
+  <textarea id="receipt" name="receipt" maxlength="5000" placeholder="떡볶이 (중)   14,000&#10;모둠튀김        6,000&#10;합계           20,000"></textarea>
+  <button type="submit">품목 읽기</button>
+</form>
+
+<div class="card">
+  <h2>결제 내역</h2>
+  {% for b in bills|reverse %}
+    <div style="padding:10px 0;border-bottom:1px solid var(--line)">
+      <b>{{ b.title }}</b> · {{ b.payer }} 결제 · {{ b.total|won }}
+      {% if b.source == "llm" %}<span class="pill">LLM</span>{% endif %}
+      <form method="post" action="/r/{{ room.code }}/bills/{{ b.id }}/delete" style="display:inline;float:right">
+        <button class="link" type="submit">삭제</button></form>
+      <div class="muted">
+        {% for i in b["items"] %}{{ i.name }} {{ i.price|won }}{% if i.consumers %} ({{ i.consumers|join(", ") }}){% endif %}{% if not loop.last %} · {% endif %}{% endfor %}
+      </div>
+    </div>
+  {% else %}
+    <p class="muted">아직 결제가 없습니다.</p>
+  {% endfor %}
+</div>
+{% endblock %}

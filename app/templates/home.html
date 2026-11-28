@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h1>영수증 붙여넣고, 1원도 안 틀리게 나누기</h1>
+  <p class="muted">누가 뭘 먹었는지 체크하면 각자 낼 돈과 최소 횟수의 송금 목록을 알려줍니다.</p>
+</div>
+<div class="grid">
+  <form class="card" method="post" action="/rooms">
+    <h2>새 정산방</h2>
+    <label for="name">이름</label>
+    <input type="text" id="name" name="name" placeholder="금요일 저녁" maxlength="40">
+    <label for="members">멤버 (쉼표나 줄바꿈으로 구분)</label>
+    <textarea id="members" name="members" style="min-height:90px" placeholder="민수, 지영, 현우" required></textarea>
+    <button type="submit">만들기</button>
+  </form>
+  <form class="card" method="get" action="/join">
+    <h2>초대 코드로 들어가기</h2>
+    <label for="code">초대 코드 8자리</label>
+    <input type="text" id="code" name="code" placeholder="ABCD-EFGH" required>
+    <button type="submit">들어가기</button>
+  </form>
+</div>
+{% endblock %}

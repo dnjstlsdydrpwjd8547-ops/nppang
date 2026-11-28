@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h1>운영</h1>
+  <p class="muted">버전 {{ version }} · LLM {{ "사용" if llm_enabled else "꺼짐 (규칙 기반 파서만 사용)" }}</p>
+  <table>
+    <tr><th>지표</th><th class="num">횟수</th></tr>
+    {% for name, label in [("llm_calls","LLM 호출"),("llm_retries","재시도"),("llm_bad_replies","JSON 아닌/모양 틀린 응답"),("llm_failures","네트워크 오류·타임아웃"),("items_discarded","버린 품목"),("fallbacks","규칙 기반 대체")] %}
+    <tr><td>{{ label }} <span class="muted">{{ name }}</span></td><td class="num">{{ counts.get(name, 0) }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

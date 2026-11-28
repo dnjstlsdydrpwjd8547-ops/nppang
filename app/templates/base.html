@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}N빵 정산기{% endblock %}</title>
+<style>
+  :root { --ink:#1f2328; --muted:#656d76; --line:#d8dee4; --bg:#f6f8fa; --accent:#0b6e4f; --warn:#9a6700; --bad:#cf222e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:14px 20px; }
+  header a { color:var(--ink); text-decoration:none; font-weight:700; font-size:18px; }
+  main { max-width:820px; margin:0 auto; padding:20px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
+  h1 { font-size:22px; margin:0 0 6px; } h2 { font-size:17px; margin:0 0 12px; }
+  .muted { color:var(--muted); font-size:14px; }
+  label { display:block; font-size:14px; margin:10px 0 4px; color:var(--muted); }
+  input[type=text], input[type=number], select, textarea { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px; font:inherit; }
+  textarea { min-height:160px; font-family: ui-monospace, Menlo, monospace; font-size:13px; }
+  button { margin-top:12px; padding:9px 16px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  button.link { background:none; color:var(--bad); padding:0; margin:0; font-weight:400; font-size:13px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  td.num, th.num { text-align:right; font-variant-numeric: tabular-nums; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; background:#ddf4ff; color:#0969da; }
+  .pill.rules { background:#fff8c5; color:var(--warn); }
+  .warn { background:#fff8c5; border:1px solid #d4a72c; border-radius:6px; padding:8px 12px; font-size:14px; margin:10px 0; }
+  .transfer { font-size:17px; padding:8px 0; border-bottom:1px solid var(--line); }
+  .code { font-family: ui-monospace, Menlo, monospace; font-size:20px; letter-spacing:2px; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  .eaters label { display:inline-block; margin:0 8px 0 0; color:var(--ink); }
+  @media (max-width:640px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header><a href="/">🧾 N빵 정산기</a></header>
+<main>{% block content %}{% endblock %}</main>
+</body>
+</html>
