@@ -50,6 +50,16 @@ def _numbers_in(text: str) -> set[int]:
     return {int(d) for d in digits if len(d) <= MAX_DIGITS}
 
 
+MAX_QTY = 99
+
+
+def _line_amounts(line: str) -> set[int]:
+    """그 줄의 숫자들 + (단가 × 수량). 수량은 99 이하인 숫자만 인정한다."""
+    numbers = _numbers_in(line)
+    products = {a * q for a in numbers for q in numbers if 1 < q <= MAX_QTY and a != q}
+    return numbers | {p for p in products if p <= MAX_PRICE}
+
+
 def _to_price(value) -> int | None:
     if isinstance(value, bool):
         return None
@@ -70,7 +80,7 @@ def validate_llm_items(data, source: str) -> ParseResult:
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
         raise ValueError("reply must be an object with an 'items' list")
 
-    lines = [(_squash(line), _numbers_in(line)) for line in source.splitlines()]
+    lines = [(_squash(line), _line_amounts(line)) for line in source.splitlines()]
     result = ParseResult()
 
     for raw in data["items"]:
