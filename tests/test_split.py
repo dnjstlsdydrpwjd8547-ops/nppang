@@ -8,7 +8,7 @@ MEMBERS = ["민수", "지영", "현우"]
 def test_shares_always_add_up_to_the_bill_total():
     # R1: 10,000원을 3명이 나누면 3333.33…원이지만 합계는 정확히 10,000원이어야 한다
     shares = split_bill([Item("피자", 10_000)], MEMBERS, payer="민수")
-    assert sum(shares.values()) == 10_001  # 일부러 틀린 값: 테스트 관문이 배포를 막는지 확인
+    assert sum(shares.values()) == 10_000
 
 
 def test_non_payers_are_rounded_down_to_10_won_and_payer_takes_the_rest():
