@@ -9,7 +9,7 @@ on:
 env:
   IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/nbbang
   CONTAINER: nbbang
-  HOST_PORT: "8000"
+  HOST_PORT: "8006"   # HW3 컨테이너가 8000을 쓰고 있어서 겹치지 않게
 
 jobs:
   test:                       # 1. 관문: 실패하면 build·deploy는 실행되지 않는다

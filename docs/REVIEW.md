@@ -43,7 +43,7 @@
 | D2 | 이전 이미지가 root로 만든 볼륨이면 uid 1000 앱이 DB에 못 써서 재시작 반복 (재현: readonly database) | 수용 | 엔트리포인트에서 `chown` 후 `setpriv`로 권한 낮춤 |
 | D3 | 연속 push 시 배포 순서가 뒤바뀔 수 있음 | 수용 | `concurrency`, main HEAD가 아니면 배포 건너뜀 |
 | D4 | 롤백 대상이 "직전 컨테이너"라 그것도 고장 났을 수 있음 | 수용 | health 통과 이미지에만 `nbbang:last-good` 태그, 롤백 후 health 확인 |
-| D5 | 포트 충돌 (compose와 CI가 같은 포트) | 문서화 | README 주의 사항 |
+| D5 | 포트 충돌 | 수용 | 첫 배포에서 HW3 컨테이너가 8000을 쓰고 있어 실제로 실패 → 호스트 포트 8006으로 변경 |
 | D6 | compose 볼륨 이름이 `프로젝트_nbbang-data`로 달라짐 | 수용 | `name: nbbang-data` |
 | D7 | `.env`가 없으면 compose 실패 | 수용 | `required: false` |
 | D8 | `curl` 타임아웃 없음 | 수용 | `--max-time 3` |

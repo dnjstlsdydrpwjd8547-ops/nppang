@@ -97,7 +97,7 @@ PR에서는 test만 돌고, `main`에 merge되면 이미지를 Docker Hub에 올
 - 공개 저장소라면 *Settings → Actions → General → Fork pull request workflows*에서
   "Require approval for all outside collaborators"를 켜 두세요. 포크 PR이 워크플로를 고쳐 self-hosted runner에서
   `docker inspect`로 키를 읽는 것을 막기 위해서입니다.
-- 배포 서버에서 `docker compose`를 같이 띄우지 마세요(같은 포트·볼륨을 씁니다).
+- 배포된 서비스는 runner PC의 http://localhost:8006 입니다(8000은 HW3 컨테이너가 사용). 배포 서버에서 `docker compose`를 같이 띄우지 마세요(같은 볼륨을 씁니다).
 
 필요한 GitHub Secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `FACTCHAT_API_KEY`(deploy에서만 사용).
 선택 Variables: `FACTCHAT_MODEL`, `FACTCHAT_BASE_URL`.
