@@ -121,3 +121,65 @@ def test_rule_parser_on_text_without_items_returns_nothing():
     result = parse_with_rules("오늘 즐거웠어요!\n")
     assert result.items == []
     assert result.stated_total is None
+
+
+# ---------- 리뷰에서 나온 결함 (docs/REVIEW.md) ----------
+
+def test_very_long_digit_run_does_not_crash():
+    # C1: 4,300자리가 넘는 숫자를 int로 바꾸면 ValueError → 500
+    text = "x " + "1" * 4400
+    assert parse_with_rules(text).items == []
+    assert validate_llm_items({"items": [{"name": "x", "price": 1}]}, text).items == []
+
+
+def test_odd_unicode_price_discards_only_that_item():
+    # C5: "²".isdigit()는 True지만 int("²")는 실패한다
+    data = {"items": [{"name": "모둠튀김", "price": "²"}, {"name": "떡볶이", "price": 14000}]}
+    result = validate_llm_items(data, RECEIPT)
+    assert result.items == [ParsedItem("떡볶이", 14000)]
+    assert result.discarded == [("모둠튀김", "bad_price")]
+
+
+@pytest.mark.parametrize("line", [
+    "소계 7,000", "받은금액 10,000", "할인 1,000", "TEL 02 555 1234",
+    "테이블 3", "주문번호 0042", "사업자번호 123 45 67890",
+])
+def test_rule_parser_skips_non_item_lines(line):
+    # C3: 머리말·꼬리말 줄이 품목이 되면 안 된다
+    assert parse_with_rules(f"김밥 3,000\n{line}\n").items == [ParsedItem("김밥", 3000)]
+
+
+def test_rule_parser_does_not_double_count_subtotal():
+    result = parse_with_rules("김밥 3,000\n라면 4,000\n소계 7,000\n합계 7,000\n")
+    assert sum(i.price for i in result.items) == 7000
+    assert result.mismatch == 0
+
+
+def test_rule_parser_reads_unit_price_times_quantity():
+    assert parse_with_rules("콜라 1,000 x 2\n").items == [ParsedItem("콜라", 2000)]
+    assert parse_with_rules("사이다 1,500×3\n").items == [ParsedItem("사이다", 4500)]
+
+
+def test_rule_parser_ignores_tiny_amounts():
+    # 100원 미만은 수량·번호일 가능성이 높다
+    assert parse_with_rules("떡볶이 2\n").items == []
+
+
+@pytest.mark.parametrize("item, reason", [
+    ({"name": "1", "price": 2026}, "not_in_receipt"),        # 한 글자 이름 + 날짜 숫자
+    ({"name": "모둠튀김", "price": 14000}, "bad_price"),      # 다른 줄의 금액
+    ({"name": "아메리카노", "price": 2}, "bad_price"),        # 수량을 금액으로
+    ({"name": "모둠튀김아메리카노", "price": 6000}, "not_in_receipt"),  # 줄을 넘나드는 이름
+    ({"name": "합계", "price": 29000}, "not_an_item"),       # 합계 줄을 품목으로
+    ({"name": "카드승인", "price": 29000}, "not_an_item"),
+])
+def test_llm_item_name_and_price_must_be_on_the_same_line(item, reason):
+    # C4 / S6: 이름과 금액이 영수증의 같은 줄에 있어야 하고, 합계·결제 줄은 품목이 아니다
+    result = validate_llm_items({"items": [item]}, RECEIPT)
+    assert result.items == []
+    assert result.discarded[0][1] == reason
+
+
+def test_discarded_names_are_truncated():
+    result = validate_llm_items({"items": [{"name": "가" * 500, "price": 1}]}, RECEIPT)
+    assert len(result.discarded[0][0]) <= 40

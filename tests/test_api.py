@@ -37,8 +37,11 @@ def create_room(web, members="민수, 지영, 현우", name="금요일 저녁"):
 
 
 def save_bill(web, code, payer, items, title="저녁"):
+    """eaters가 []이면 화면의 기본값처럼 전원을 체크해서 보낸다."""
+    everyone = web.get(f"/api/rooms/{code}/summary").json()["room"]["members"]
     data = {"payer": payer, "title": title, "count": str(len(items))}
     for i, (name, price, eaters) in enumerate(items):
+        eaters = eaters or (everyone if name else [])
         data[f"name_{i}"] = name
         data[f"price_{i}"] = str(price)
         data[f"eat_{i}"] = eaters
@@ -183,3 +186,47 @@ def test_health_reports_db_llm_and_version(web):
 def test_health_says_llm_enabled_when_key_is_set(tmp_path):
     llm = LLMClient(api_key="fake", post=FakePost(), base_url="https://llm.example/v1", model="m")
     assert TestClient(make_app(tmp_path, llm=llm)).get("/health").json()["llm"] == "enabled"
+
+
+# ---------- 리뷰에서 나온 결함 (docs/REVIEW.md) ----------
+
+def test_repeated_eater_is_not_treated_as_everyone(web):
+    # C2: 3명 방에서 [B, B, C]를 보내면 전원으로 저장되던 버그
+    code = create_room(web, members="A, B, C")
+    save_bill(web, code, "A", [("치킨", 900, ["B", "B", "C"])])
+    assert summary(web, code)["owed"] == {"A": 0, "B": 450, "C": 450}
+
+
+def test_item_with_nobody_checked_is_rejected(web):
+    # C8: 전부 체크 해제하면 '전원'이 아니라 오류여야 한다
+    code = create_room(web)
+    data = {"payer": "민수", "title": "x", "count": "1", "name_0": "치킨", "price_0": "9000"}
+    assert web.post(f"/r/{code}/bills", data=data, follow_redirects=False).status_code == 400
+
+
+def test_count_sent_as_file_is_400_not_500(web):
+    # S7
+    code = create_room(web)
+    resp = web.post(f"/r/{code}/bills", data={"payer": "민수"}, files={"count": ("c.txt", b"1")},
+                    follow_redirects=False)
+    assert resp.status_code == 400
+
+
+def test_oversized_request_body_is_rejected_before_parsing(web):
+    # S1: 20MB 폼도 끝까지 읽어 메모리를 쓰던 문제
+    code = create_room(web)
+    resp = web.post(f"/r/{code}/parse", data={"payer": "민수", "receipt": "가" * 200_000})
+    assert resp.status_code == 413
+
+
+def test_llm_calls_are_capped_per_day(tmp_path):
+    # S2: 누구나 /parse를 반복해 유료 API를 소모할 수 있던 문제 → 하루 한도 후 규칙 파서
+    reply = json.dumps({"items": [{"name": "김치찌개", "price": 9000}]}, ensure_ascii=False)
+    post = FakePost(*[reply] * 5)
+    llm = LLMClient(api_key="fake", post=post, base_url="https://llm.example/v1", model="m")
+    web = TestClient(create_app(db_path=tmp_path / "t.db", llm=llm, version="v", clock=lambda: NOW,
+                                rng=random.Random(0), llm_daily_limit=3))
+    code = create_room(web)
+    pages = [web.post(f"/r/{code}/parse", data={"payer": "민수", "receipt": RECEIPT}).text for _ in range(5)]
+    assert len(post.calls) == 3
+    assert "규칙 기반" in pages[-1]

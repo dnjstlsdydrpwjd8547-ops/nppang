@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from app.receipt import ParseResult, parse_with_rules, validate_llm_items
 
 DEFAULT_BASE_URL = "https://factchat-cloud.mindlogic.ai/v1/gateway"
-DEFAULT_MODEL = "gpt-4o-mini"
+DEFAULT_MODEL = "gpt-5.4-mini"  # ChatKHU API Gateway 모델 목록에 있는 이름
 
 SYSTEM_PROMPT = """너는 영수증 텍스트에서 품목을 뽑는 도구다. 아래 형식의 JSON만 출력한다. 설명은 쓰지 않는다.
 {"items": [{"name": "<영수증에 적힌 품목명 그대로>", "price": <그 줄의 금액, 정수>}], "total": <합계 금액 정수 또는 null>}
@@ -55,7 +55,7 @@ class LLMClient:
             resp = self._post(
                 f"{self.base_url}/chat/completions",
                 headers={"Authorization": f"Bearer {self._api_key}", "Content-Type": "application/json"},
-                json={"model": self.model, "messages": messages, "temperature": 0},
+                json={"model": self.model, "messages": messages},  # gpt-5 계열은 temperature 변경을 받지 않는다
                 timeout=self.timeout,
             )
         except Exception as exc:  # 타임아웃, 연결 오류 등

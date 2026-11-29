@@ -22,6 +22,7 @@ MAX_NAME = 20
 MAX_TITLE = 40
 MAX_ITEMS = 50
 MAX_PRICE = 10_000_000
+MAX_BODY = 64 * 1024  # 영수증 5,000자(UTF-8 최대 15KB) + 품목 폼을 넉넉히 담는 크기
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 TEMPLATES.env.filters["won"] = lambda v: f"{v:,}원"
@@ -60,14 +61,25 @@ def room_summary(room: dict, bills: list[dict]) -> dict:
 
 
 def create_app(db_path=None, llm: LLMClient | None = None, version: str | None = None,
-               clock=None, rng: random.Random | None = None) -> FastAPI:
+               clock=None, rng: random.Random | None = None,
+               llm_daily_limit: int | None = None) -> FastAPI:
     db_path = db_path or os.environ.get("DB_PATH", "data/nbbang.db")
     version = version or os.environ.get("APP_VERSION", "dev")
     clock = clock or (lambda: datetime.now(KST))
     rng = rng or random.SystemRandom()
+    if llm_daily_limit is None:
+        llm_daily_limit = int(os.environ.get("LLM_DAILY_LIMIT", "200"))
     store = Store(db_path)
 
     app = FastAPI(title="N빵 정산기")
+
+    @app.middleware("http")
+    async def limit_body(request: Request, call_next):
+        # 폼을 다 읽기 전에 크기부터 본다 (거대한 폼으로 메모리·CPU를 쓰게 하는 공격 차단)
+        length = request.headers.get("content-length")
+        if request.method == "POST" and (length is None or not length.isdigit() or int(length) > MAX_BODY):
+            return JSONResponse({"detail": "request too large"}, status_code=413)
+        return await call_next(request)
 
     def page(request: Request, name: str, status: int = 200, **ctx):
         return TEMPLATES.TemplateResponse(request, name, ctx, status_code=status)
@@ -131,7 +143,12 @@ def create_app(db_path=None, llm: LLMClient | None = None, version: str | None =
         if len(receipt) > MAX_RECEIPT:
             return error(request, f"영수증 텍스트는 {MAX_RECEIPT}자 이하여야 합니다.")
         metrics = Metrics()
-        outcome = parse_receipt(receipt, llm, metrics) if receipt.strip() else None
+        day_key = f"llm_calls:{clock().date().isoformat()}"
+        under_cap = store.counts().get(day_key, 0) < llm_daily_limit
+        outcome = parse_receipt(receipt, llm if under_cap else None, metrics) if receipt.strip() else None
+        if llm is not None and not under_cap and outcome:
+            metrics.incr("llm_daily_cap_hits")
+        metrics.incr(day_key, metrics.counts.get("llm_calls", 0))
         store.add_counts(metrics.counts)
         rows = [{"name": i.name, "price": i.price} for i in outcome.result.items] if outcome else []
         rows += [{"name": "", "price": ""}] * 3
@@ -149,7 +166,7 @@ def create_app(db_path=None, llm: LLMClient | None = None, version: str | None =
         try:
             if payer not in members:
                 raise BadInput("결제자를 골라 주세요.")
-            count = int(form.get("count", "0"))
+            count = int(str(form.get("count", "0")))
             if not 0 < count <= MAX_ITEMS + 3:
                 raise BadInput("품목 수가 올바르지 않습니다.")
             items = []
@@ -162,10 +179,12 @@ def create_app(db_path=None, llm: LLMClient | None = None, version: str | None =
                     raise BadInput(f"{i + 1}번째 품목 이름을 확인해 주세요.")
                 if not price_text.isdigit() or not 0 < int(price_text) <= MAX_PRICE:
                     raise BadInput(f"'{name}'의 금액은 1원 이상 정수여야 합니다.")
-                eaters = [str(e) for e in form.getlist(f"eat_{i}")]
+                eaters = list(dict.fromkeys(str(e) for e in form.getlist(f"eat_{i}")))
                 if any(e not in members for e in eaters):
                     raise BadInput("정산방에 없는 사람이 있습니다.")
-                if len(eaters) == len(members):
+                if not eaters:
+                    raise BadInput(f"'{name}'을(를) 먹은 사람을 한 명 이상 골라 주세요.")
+                if set(eaters) == set(members):
                     eaters = []  # 전원 = 빈 목록으로 저장
                 items.append((name, int(price_text), eaters))
             if not items:
