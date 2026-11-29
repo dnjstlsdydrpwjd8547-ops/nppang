@@ -47,7 +47,7 @@ docker compose up --build
 |---|---|---|
 | `FACTCHAT_API_KEY` | ChatKHU API 키. 없으면 규칙 기반 파서만 사용 | (없음) |
 | `FACTCHAT_BASE_URL` | OpenAI 호환 엔드포인트 | `https://factchat-cloud.mindlogic.ai/v1/gateway` |
-| `FACTCHAT_MODEL` | 사용할 모델 이름 | `gpt-4o-mini` |
+| `FACTCHAT_MODEL` | 사용할 모델 ID (ChatKHU → API Gateway → 모델·요금 탭) | `gpt-5.4-mini` |
 | `LLM_DAILY_LIMIT` | 하루 LLM 호출 한도. 넘으면 규칙 기반 파서 사용 | `200` |
 | `DB_PATH` | SQLite 파일 경로 | `data/nbbang.db` |
 | `APP_VERSION` | `/health`에 표시할 커밋 (빌드 시 자동) | `dev` |
