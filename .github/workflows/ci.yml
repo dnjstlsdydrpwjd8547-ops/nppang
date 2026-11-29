@@ -47,16 +47,16 @@ jobs:
             ${{ env.IMAGE }}:${{ github.sha }}
             ${{ env.IMAGE }}:latest
 
-  deploy:                     # 3. self-hosted runner: 교체 → /health 확인 → 실패 시 마지막 정상 이미지로
+  deploy:                     # 3. self-hosted runner(Windows): 교체 → /health 확인 → 실패 시 마지막 정상 이미지로
     needs: build
     if: github.event_name == 'push'
-    runs-on: self-hosted        # Windows(Git Bash) 또는 Linux runner 모두 동작
-    concurrency:                # 빠르게 두 번 push해도 배포가 겹치거나 순서가 뒤바뀌지 않게 한다
+    runs-on: self-hosted
+    concurrency:                # 빠르게 두 번 push해도 배포가 겹치지 않게 한다
       group: production-deploy
       cancel-in-progress: false
     defaults:
       run:
-        shell: bash
+        shell: powershell
     env:
       # 키는 이 단계에서만 쓰고, docker run에는 값이 아니라 변수 이름만 넘긴다.
       FACTCHAT_API_KEY: ${{ secrets.FACTCHAT_API_KEY }}
@@ -64,67 +64,61 @@ jobs:
       FACTCHAT_MODEL: ${{ vars.FACTCHAT_MODEL }}
       LAST_GOOD: nbbang:last-good   # health를 통과한 이미지에만 붙이는 로컬 태그
     steps:
-      - name: Skip if a newer commit is already on main
-        id: fresh
-        run: |
-          HEAD=$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main | cut -f1 || true)
-          if [ -n "$HEAD" ] && [ "$HEAD" != "$GITHUB_SHA" ]; then
-            echo "main is now $HEAD; skipping deploy of older $GITHUB_SHA"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Pull new image
-        if: steps.fresh.outputs.skip != 'true'
-        run: docker pull "$IMAGE:$GITHUB_SHA"
+        run: |
+          docker pull "$($env:IMAGE):$($env:GITHUB_SHA)"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Replace container (data stays on the nbbang-data volume)
         id: replace
-        if: steps.fresh.outputs.skip != 'true'
         run: |
-          docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
-          docker run -d --name "$CONTAINER" --restart unless-stopped \
-            -p "$HOST_PORT:8000" \
-            -v nbbang-data:/app/data \
-            -e FACTCHAT_API_KEY -e FACTCHAT_BASE_URL -e FACTCHAT_MODEL \
-            "$IMAGE:$GITHUB_SHA"
+          $ErrorActionPreference = 'Continue'
+          docker rm -f $env:CONTAINER *> $null
+          docker run -d --name $env:CONTAINER --restart unless-stopped `
+            -p "$($env:HOST_PORT):8000" `
+            -v nbbang-data:/app/data `
+            -e FACTCHAT_API_KEY -e FACTCHAT_BASE_URL -e FACTCHAT_MODEL `
+            "$($env:IMAGE):$($env:GITHUB_SHA)"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Wait for /health (status ok and version == this commit)
-        if: steps.fresh.outputs.skip != 'true'
         run: |
-          for i in $(seq 1 30); do
-            BODY=$(curl -fsS --max-time 3 "http://127.0.0.1:$HOST_PORT/health" || true)
-            echo "try $i: $BODY"
-            if echo "$BODY" | grep -q '"status":"ok"' && echo "$BODY" | grep -q "\"version\":\"$GITHUB_SHA\""; then
-              docker tag "$IMAGE:$GITHUB_SHA" "$LAST_GOOD"
-              echo "deployed $GITHUB_SHA"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "health check failed"
+          $ErrorActionPreference = 'Continue'
+          for ($i = 1; $i -le 30; $i++) {
+            try {
+              $r = Invoke-RestMethod -Uri "http://127.0.0.1:$($env:HOST_PORT)/health" -TimeoutSec 3
+              Write-Host "try $i : status=$($r.status) version=$($r.version) llm=$($r.llm)"
+              if ($r.status -eq 'ok' -and $r.version -eq $env:GITHUB_SHA) {
+                docker tag "$($env:IMAGE):$($env:GITHUB_SHA)" $env:LAST_GOOD
+                Write-Host "deployed $($env:GITHUB_SHA)"
+                exit 0
+              }
+            } catch { Write-Host "try $i : not ready" }
+            Start-Sleep -Seconds 2
+          }
+          Write-Host "health check failed"
           exit 1
 
       - name: Roll back to the last image that passed /health
         # 교체 단계가 실행된 경우에만: pull이 실패했다면 지금 컨테이너를 건드리지 않는다
         if: failure() && steps.replace.outcome != 'skipped'
         run: |
-          docker logs --tail 20 "$CONTAINER" 2>&1 | grep -v ' /r/' || true
-          if ! docker image inspect "$LAST_GOOD" >/dev/null 2>&1; then
-            echo "no last-good image yet; leaving the failed container for inspection"
-            exit 1
-          fi
-          docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
-          docker run -d --name "$CONTAINER" --restart unless-stopped \
-            -p "$HOST_PORT:8000" \
-            -v nbbang-data:/app/data \
-            -e FACTCHAT_API_KEY -e FACTCHAT_BASE_URL -e FACTCHAT_MODEL \
-            "$LAST_GOOD"
-          for i in $(seq 1 15); do
-            if curl -fsS --max-time 3 "http://127.0.0.1:$HOST_PORT/health" | grep -q '"status":"ok"'; then
-              echo "rolled back to $(docker image inspect --format '{{index .RepoTags 0}}' "$LAST_GOOD")"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "rollback container is not healthy either"
+          $ErrorActionPreference = 'Continue'
+          docker logs --tail 20 $env:CONTAINER 2>&1 | Where-Object { "$_" -notmatch ' /r/' }
+          docker image inspect $env:LAST_GOOD *> $null
+          if ($LASTEXITCODE -ne 0) { Write-Host "no last-good image yet; leaving the failed container for inspection"; exit 1 }
+          docker rm -f $env:CONTAINER *> $null
+          docker run -d --name $env:CONTAINER --restart unless-stopped `
+            -p "$($env:HOST_PORT):8000" `
+            -v nbbang-data:/app/data `
+            -e FACTCHAT_API_KEY -e FACTCHAT_BASE_URL -e FACTCHAT_MODEL `
+            $env:LAST_GOOD
+          for ($i = 1; $i -le 15; $i++) {
+            try {
+              $r = Invoke-RestMethod -Uri "http://127.0.0.1:$($env:HOST_PORT)/health" -TimeoutSec 3
+              if ($r.status -eq 'ok') { Write-Host "rolled back to last-good ($($r.version))"; exit 0 }
+            } catch { }
+            Start-Sleep -Seconds 2
+          }
+          Write-Host "rollback container is not healthy either"
           exit 1

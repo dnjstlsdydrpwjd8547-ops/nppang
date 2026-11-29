@@ -89,11 +89,11 @@ tests/         # pytest (네트워크·실제 LLM 사용 안 함)
 PR에서는 test만 돌고, `main`에 merge되면 이미지를 Docker Hub에 올리고 self-hosted runner가 컨테이너를 교체합니다.
 배포 후 `/health`의 `status`가 `ok`이고 `version`이 새 커밋과 같을 때까지 기다리며, 통과한 이미지에만
 `nbbang:last-good` 태그를 붙입니다. 실패하면 그 태그로 되돌리고 되돌린 컨테이너의 `/health`도 확인합니다.
-배포는 `concurrency`로 한 번에 하나만 돌고, 이미 더 새 커밋이 main에 있으면 오래된 배포는 건너뜁니다.
+배포는 `concurrency`로 한 번에 하나만 돕니다.
 
 ### 운영 시 주의
 
-- runner는 Windows 또는 Linux 모두 됩니다. 단계는 `bash`로 돌기 때문에 Windows에서는 Git for Windows(Git Bash)가 PATH에 있어야 하고, Docker Desktop이 Linux 컨테이너 모드로 켜져 있어야 합니다.
+- deploy 단계는 Windows self-hosted runner(PowerShell)용입니다. Docker Desktop이 Linux 컨테이너 모드로 켜져 있어야 합니다.
 - 공개 저장소라면 *Settings → Actions → General → Fork pull request workflows*에서
   "Require approval for all outside collaborators"를 켜 두세요. 포크 PR이 워크플로를 고쳐 self-hosted runner에서
   `docker inspect`로 키를 읽는 것을 막기 위해서입니다.

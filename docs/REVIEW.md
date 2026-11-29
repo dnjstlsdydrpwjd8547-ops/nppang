@@ -47,7 +47,7 @@
 | D6 | compose 볼륨 이름이 `프로젝트_nbbang-data`로 달라짐 | 수용 | `name: nbbang-data` |
 | D7 | `.env`가 없으면 compose 실패 | 수용 | `required: false` |
 | D8 | `curl` 타임아웃 없음 | 수용 | `--max-time 3` |
-| D10 | runner가 Windows면 기본 셸(pwsh)에서 bash 스크립트 실패 | 수용 | `shell: bash` 지정 (Windows runner는 Git Bash 사용) |
+| D10 | runner OS와 셸이 맞지 않으면 배포 스크립트 실패 | 수용 | 실제 runner가 Windows라 deploy를 PowerShell로 작성 (첫 배포에서 `bash`가 WSL로 잡혀 실패한 것을 확인 후 수정) |
 | D13 | `app/__pycache__`가 이미지에 들어감 | 수용 | `**/__pycache__`, `.venv` |
 | D15 | AGENTS.md 실행 명령이 틀림 (`app.main:app` 없음) | 수용 | `--factory` 명령으로 수정 |
 | D9, D12 | HEALTHCHECK 미사용, 버전 고정 미흡 | 보류 | 동작에는 문제 없음 |
