@@ -183,3 +183,21 @@ def test_llm_item_name_and_price_must_be_on_the_same_line(item, reason):
 def test_discarded_names_are_truncated():
     result = validate_llm_items({"items": [{"name": "가" * 500, "price": 1}]}, RECEIPT)
     assert len(result.discarded[0][0]) <= 40
+
+
+def test_llm_line_total_of_unit_price_times_quantity_is_accepted():
+    # 실제 모델 실행에서 발견: "삼각김밥 1,500 x 2"를 LLM이 3,000원으로 맞게 읽었는데
+    # 줄에 3,000이라는 숫자가 없어서 bad_price로 버려졌다.
+    text = "삼각김밥 1,500 x 2\n컵라면 1,800 x 3\n콜라 500ml 2,000\n합계 10,400\n"
+    data = {"items": [{"name": "삼각김밥", "price": 3000}, {"name": "컵라면", "price": 5400},
+                      {"name": "콜라 500ml", "price": 2000}], "total": 10400}
+    result = validate_llm_items(data, text)
+    assert result.discarded == []
+    assert result.mismatch == 0
+
+
+def test_product_of_unrelated_numbers_is_still_rejected():
+    # 수량은 99 이하만 인정한다: 1,500 × 1,800 같은 곱은 금액이 아니다
+    text = "삼각김밥 1,500 1,800\n"
+    result = validate_llm_items({"items": [{"name": "삼각김밥", "price": 2_700_000}]}, text)
+    assert result.discarded == [("삼각김밥", "bad_price")]
